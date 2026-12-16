@@ -22,7 +22,7 @@ function endpoint(name,title,resourceUri,entry,shape=inputSchema) {
 function operation(name,title,fields,readOnlyHint){
   return {name,title,description:title,
     inputSchema:{type:'object',properties:fields,additionalProperties:false},
-    annotations:{readOnlyHint,destructiveHint:!readOnlyHint,openWorldHint:false},
+    annotations:{readOnlyHint,destructiveHint:name==='git_action',openWorldHint:false},
     _meta:{ui:{visibility:['app']}}};
 }
 const string={type:'string'};
@@ -30,6 +30,7 @@ const common={id:string,path:string,scope:string,oid:string};
 const tools=[
   endpoint('git_panel','Git 源代码管理',panelUri,{type:'thread'}),
   endpoint('git_view','Git 差异',viewerUri,{type:'file',extensions:['.gitpaneldiff']},fileInputSchema),
+  endpoint('git_panel_file','Git 源代码管理',panelUri,{type:'file',extensions:['.gitpanel']},fileInputSchema),
   operation('git_query','读取当前面板的 Git 状态与差异',{...common,op:string,refresh:{type:'boolean'}},true),
   operation('git_view_diff','读取独立标签页的文件差异',{name:string},true),
   operation('git_diff_tab','为单文件差异创建本地查看入口',common,false),
@@ -73,12 +74,20 @@ async function sourcePath(root,{path:filename,scope,oid}) {
   return absolute;
 }
 export function makePlugin(repos,dir=dataDir) {
-  const {api}=makeActions(repos);
+  // UI discovery must not wait for git.exe or unavailable worktrees.
+  let resolved, actions;
+  const getRepos=()=>resolved??=Promise.resolve(typeof repos==='function'?repos():repos);
+  async function api(request){
+    const registry=await getRepos();
+    actions??=makeActions(registry);
+    return actions.api(request);
+  }
   const folder=path.join(dir,'views');
   async function invoke(name,args) {
-    if(name==='git_panel'||name==='git_view')return {ready:true};
+    if(name==='git_panel'||name==='git_panel_file')return {ready:true};
+    if(name==='git_view')return {ready:true,file:args.file};
     if(name==='git_query'){
-      if(args.op==='source')return {path:await sourcePath(await repos.get(args.id),args)};
+      if(args.op==='source')return {path:await sourcePath(await (await getRepos()).get(args.id),args)};
       if(!['list','status','history','files','diff'].includes(args.op))throw Error('不支持该查询');
       return api(args);
     }
@@ -109,7 +118,7 @@ export function makePlugin(repos,dir=dataDir) {
   }
   return async function dispatch({method,params={}}) {
     switch(method){
-      case 'initialize':return {protocolVersion:params.protocolVersion||'2025-11-25',serverInfo:{name:'git-panel',title:'Git 源代码管理',version:'0.2.0'},capabilities:{tools:{},resources:{}}};
+      case 'initialize':return {protocolVersion:params.protocolVersion||'2025-11-25',serverInfo:{name:'git-panel',title:'Git 源代码管理',version:'0.2.1'},capabilities:{tools:{},resources:{}}};
       case 'ping':return {};
       case 'tools/list':return {tools};
       case 'resources/templates/list':return {resourceTemplates:[]};
@@ -118,7 +127,8 @@ export function makePlugin(repos,dir=dataDir) {
       case 'tools/call':
         try {
           const structuredContent=await invoke(params.name,params.arguments||{});
-          return {content:[],structuredContent};
+          const title=tools.find(item=>item.name===params.name).title;
+          return {content:[{type:'text',text:title+'已就绪。'}],structuredContent};
         }catch(e){return {isError:true,content:[{type:'text',text:e.message}]} }
       default:throw Error('Method not found');
     }
@@ -126,7 +136,7 @@ export function makePlugin(repos,dir=dataDir) {
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
   await mkdir(dataDir,{recursive:true,mode:0o700});
-  const dispatch=makePlugin(await repositories());
+  const dispatch=makePlugin(repositories);
   const send=message=>process.stdout.write(JSON.stringify({jsonrpc:'2.0',...message})+'\n');
   createInterface({input:process.stdin,crlfDelay:Infinity}).on('line',async line=>{
     let req;

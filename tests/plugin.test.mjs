@@ -4,9 +4,50 @@ import {mkdtemp, readFile, writeFile, mkdir, realpath, rm} from 'node:fs/promise
 import {join, basename} from 'node:path';
 import {tmpdir} from 'node:os';
 import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {pathToFileURL} from 'node:url';
 import {git} from '../git.mjs';
 import {repositories} from '../repositories.mjs';
 import {makePlugin} from '../plugin.mjs';
+
+test('packaged menu and file launchers work before Git discovery and serve both bundled views',async t=>{
+  const temp=await mkdtemp(join(tmpdir(),'panel-pack-'));
+  t.after(()=>rm(temp,{recursive:true,force:true}));
+  const folder=join(temp,'安装目录 GitPanel');
+  await promisify(execFile)(process.execPath,[join(import.meta.dirname,'..','pack-plugin.mjs'),folder],{windowsHide:true});
+  const json=async file=>JSON.parse(await readFile(file,'utf8'));
+  const catalog=await json(join(folder,'.agents','plugins','marketplace.json'));
+  const pluginRoot=join(folder,catalog.plugins[0].source.path);
+  const manifest=await json(join(pluginRoot,'plugin.json'));
+  const config=(await json(join(pluginRoot,'mcp.json'))).mcpServers.git_panel;
+  assert.equal(manifest.name,catalog.plugins[0].name);
+  assert.equal(config.type,'stdio');
+  const modulePath=config.args[0].replace('${PLUGIN_ROOT}',pluginRoot);
+  const mod=await import(pathToFileURL(modulePath).href);
+  let scans=0;
+  const dispatch=mod.makePlugin(async()=>{scans++;return {list:()=>[]}},temp);
+  assert.equal((await dispatch({method:'initialize'})).serverInfo.version,manifest.version);
+  const {tools}=await dispatch({method:'tools/list'});
+  const launcher=tools.find(tool=>tool._meta['openai/ui']?.entrypoints[0].type==='thread');
+  const file={name:'源代码管理.gitpanel',resourceUri:'file:///panel.gitpanel'};
+  assert.match(await readFile(join(folder,file.name),'utf8'),/Git 源代码管理/);
+  const fileTool=ext=>tools.find(tool=>tool._meta['openai/ui']?.entrypoints[0].extensions?.includes(ext));
+  const shortcut=fileTool('.gitpanel'),view=fileTool('.gitpaneldiff');
+  assert.equal(launcher._meta.ui.resourceUri,shortcut._meta.ui.resourceUri);
+  assert.notEqual(view._meta.ui.resourceUri,shortcut._meta.ui.resourceUri);
+  const call=(name,args={})=>dispatch({method:'tools/call',params:{name,arguments:args}});
+  for(const item of [launcher,shortcut,view]){
+    const input=item===launcher?{}:{file:item===view?{...file,name:'change.gitpaneldiff'}:file};
+    const result=await call(item.name,input);
+    assert.equal(result.structuredContent.ready,true);
+    if(item===view)assert.deepEqual(result.structuredContent.file,input.file);
+    const resource=await dispatch({method:'resources/read',params:{uri:item._meta.ui.resourceUri}});
+    assert.match(resource.contents[0].text,item===view?/git_view_diff/:/git_diff_tab/);
+  }
+  assert.equal(scans,0);
+  await Promise.all([call('git_query',{op:'list'}),call('git_query',{op:'list'})]);
+  assert.equal(scans,1);
+});
 
 test('MCP desktop plugin serves both UI resources over stdio; tools are app-only',async t=>{
   const temp=await mkdtemp(join(tmpdir(),'panel-protocol-'));
@@ -28,6 +69,7 @@ test('MCP desktop plugin serves both UI resources over stdio; tools are app-only
   for(const item of tools)assert.deepEqual(item._meta.ui.visibility,['app']);
   assert.equal(tools[0]._meta['openai/ui'].entrypoints[0].type,'thread');
   assert.deepEqual(tools[1]._meta['openai/ui'].entrypoints[0].extensions,['.gitpaneldiff']);
+  assert.deepEqual(tools.find(t=>t.name==='git_panel_file')._meta['openai/ui'].entrypoints,[{type:'file',extensions:['.gitpanel']}]);
   assert.equal(responses[2].result.resources.length,2);
   for(const response of responses.slice(3)) {
     const doc=response.result.contents[0].text;

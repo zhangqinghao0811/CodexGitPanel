@@ -16,4 +16,5 @@ await writeFile(path.join(registry,'marketplace.json'),JSON.stringify({
     policy:{installation:'AVAILABLE',authentication:'ON_INSTALL'},category:'Developer Tools'}]
 },null,2)+'\n');
 await copyFile(new URL('./PLUGIN.md', import.meta.url),path.join(folder,'PLUGIN.md'));
+await writeFile(path.join(folder,'源代码管理.gitpanel'),'在 Codex 桌面端使用 Git 源代码管理插件打开此文件。\n');
 console.log(folder);
