@@ -15,6 +15,9 @@ test('packaged menu and file launchers work before Git discovery and serve both 
   t.after(()=>rm(temp,{recursive:true,force:true}));
   const folder=join(temp,'安装目录 GitPanel');
   await promisify(execFile)(process.execPath,[join(import.meta.dirname,'..','pack-plugin.mjs'),folder],{windowsHide:true});
+  for(const guide of ['PLUGIN.md','PLUGIN.en.md']){
+    assert.equal(await readFile(join(folder,guide),'utf8'), await readFile(join(import.meta.dirname,'..',guide),'utf8'));
+  }
   const json=async file=>JSON.parse(await readFile(file,'utf8'));
   const catalog=await json(join(folder,'.agents','plugins','marketplace.json'));
   const pluginRoot=join(folder,catalog.plugins[0].source.path);
