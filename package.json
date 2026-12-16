@@ -1,0 +1,1 @@
+{"name":"git-panel","private":true,"type":"module","scripts":{"start":"node launch.mjs","test":"node --test"}}

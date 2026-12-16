@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>源代码管理</title>
+  <link rel="icon" href="/git.svg">
+  <link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/diff.css"><link rel="stylesheet" href="/graph.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="row titlebar">
+    <span class="fill title">源代码管理</span>
+    <button id="search" title="筛选文件 (Ctrl+F)" data-i="search"></button>
+    <button id="layout" title="切换文件视图" data-i="tree"></button>
+    <button id="refresh" title="刷新 (F5)" data-i="refresh"></button>
+    <button id="options" title="更多操作" data-i="more"></button>
+  </header>
+  <div id="repoBar" class="row">
+    <button id="repo" class="row fill" title="切换仓库 (Ctrl+P)">
+      <span data-i="repo"></span><b id="name" class="clip">选择仓库</b>
+      <span data-i="down"></span>
+    </button>
+    <span id="branchInfo" class="row"><span data-i="branch"></span><span id="branch" class="clip"></span><span id="sync"></span></span>
+  </div>
+  <section id="workspace">
+    <div id="scm">
+      <section id="changes">
+        <div id="composer">
+          <textarea id="message" rows="2" spellcheck="false" maxlength="20000" aria-label="提交信息" placeholder="消息 (按 Ctrl+Enter 提交)"></textarea>
+          <button id="commit" class="primary row" disabled><span data-i="check"></span><span>提交</span></button>
+        </div>
+        <div id="filterBox" class="row" hidden>
+          <input id="filter" class="fill" placeholder="按文件名或路径筛选" aria-label="筛选更改" autocomplete="off">
+          <button id="filterClose" data-i="close" title="关闭筛选"></button>
+        </div>
+        <div id="groups" class="scroll"></div>
+      </section>
+      <div id="resize" role="separator" aria-label="调整提交历史高度" title="拖动调整高度，双击重置"></div>
+      <section id="history">
+        <div class="row section">
+          <button id="graphToggle" class="row fill heading"><span id="graphCaret" data-i="down"></span>源代码管理图</button>
+          <button id="graphRefresh" data-i="refresh" title="刷新提交历史"></button>
+        </div>
+        <div id="graph" class="scroll"></div>
+      </section>
+    </div>
+    <section id="details" hidden>
+      <div class="row section">
+        <button id="detailBack" title="返回更改 (Esc)" data-i="back"></button>
+        <b id="hash" class="fill"></b>
+        <button id="copyHash" title="复制提交 ID" data-i="copy"></button>
+      </div>
+      <div id="detailInfo"></div>
+      <div class="row section"><b class="fill">已更改的文件</b><span class="count" id="fileCount"></span></div>
+      <div id="files" class="scroll"></div>
+    </section>
+    <section id="preview" hidden>
+      <div class="row toolbar">
+        <button id="closeDiff" data-i="back" title="返回文件列表 (Esc)"></button>
+        <span id="diffTitle" class="fill clip"></span>
+        <button id="previous" title="上一个文件 (Alt+↑)" data-i="prev"></button>
+        <button id="next" title="下一个文件 (Alt+↓)" data-i="down"></button>
+        <button id="split" data-i="split" title="并排对比"></button>
+      </div>
+      <div class="row subbar"><span id="scope" class="clip fill"></span><span id="adds"></span><span id="dels"></span><span class="row" id="diffActions"></span></div>
+      <div id="patch" class="scroll"></div>
+    </section>
+  </section>
+  <div class="row" id="status"><span id="statusText" class="fill clip">正在连接…</span><span id="counts"></span></div>
+  <div id="menu" hidden></div>
+  <div id="notice" class="row" role="status" hidden><span id="noticeText" class="fill"></span><button id="dismiss" title="关闭" data-i="close"></button></div>
+  <dialog id="picker">
+    <div class="row dialogTitle"><b class="fill">切换仓库</b><button data-close title="关闭" data-i="close"></button></div>
+    <input id="query" placeholder="搜索仓库或粘贴本地目录" aria-label="搜索仓库或粘贴本地目录" autocomplete="off">
+    <div id="repoList" class="scroll"></div>
+    <button id="add" class="row"><span data-i="plus"></span>添加本地 Git 仓库</button>
+    <p id="prompt" hidden></p>
+  </dialog>
+  <dialog id="confirmDialog">
+    <b id="question"></b><p id="bodyText"></p>
+    <div class="row buttons"><button data-close>取消</button><button id="accept" class="primary">确认</button></div>
+  </dialog>
+</body>
+</html>
