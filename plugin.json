@@ -1,0 +1,18 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "git-panel",
+  "version": "0.2.0",
+  "description": "在会话侧栏中管理本地 Git 更改，通过桌面端打开源文件和单文件差异。",
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "Git 源代码管理",
+        "shortDescription": "在会话右侧手动打开文件树、暂存区和提交记录",
+        "category": "Developer Tools",
+        "brandColor": "#0078D4",
+        "capabilities": ["Read", "Write"]
+      }
+    }
+  }
+}

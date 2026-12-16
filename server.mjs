@@ -10,7 +10,7 @@ import {repositories,baseURL,dataDir} from './repositories.mjs';
 
 const mime={html:'text/html',js:'text/javascript',css:'text/css',svg:'image/svg+xml'};
 const assets=['index.html','app.js','app.css','icons.js','diff.js','diff.css','graph.js','graph.css','git.svg'];
-export function makeServer(repos,secret) {
+export function makeActions(repos) {
   const busy=new Set();
   async function api(payload) {
     const {op,id,oid}=payload;
@@ -36,6 +36,10 @@ export function makeServer(repos,secret) {
       return {ok:true,info};
     } finally {busy.delete(id);}
   }
+  return {api,busy};
+}
+export function makeServer(repos,secret) {
+  const {api,busy}=makeActions(repos);
   const server=createServer(async (req,res)=>{
     const host='127.0.0.1:'+server.address().port;
     const origin='http://'+host;

@@ -2,6 +2,16 @@ import {icon} from './icons.js';
 import {renderDiff} from './diff.js';
 import {renderGraph} from './graph.js';
 
+// The packaged MCP App provides connectHost in the same module scope.
+// The standalone browser mode does not import a native bridge.
+const host=typeof connectHost==='function'?await connectHost():null;
+const localStorage=(()=>{
+  try { return window.localStorage; } catch {
+    return Object.assign(Object.create(null),{
+      getItem(k){return this[k]??null}, setItem(k,v){this[k]=String(v)}, removeItem(k){delete this[k]}
+    });
+  }
+})();
 const $=id=>document.getElementById(id);
 const create=(tag,cls,text)=>{
   const el=document.createElement(tag);
@@ -25,7 +35,7 @@ document.querySelectorAll('[data-i]').forEach(el=>{
   if(el.title)el.setAttribute('aria-label',el.title);
 });
 document.querySelectorAll('[data-close]').forEach(el=>el.onclick=()=>el.closest('dialog').close());
-const params=new URLSearchParams(location.hash.slice(1));
+const params=new URLSearchParams(host?'':location.hash.slice(1));
 const key=params.get('key') || localStorage.getItem('panelKey');
 if(params.has('key')) history.replaceState(null,'','/');
 let repo, repos=[], snapshot, detail, selected, patchData, busy=false;
@@ -56,6 +66,10 @@ function notice(text,fail=false){
 $('dismiss').onclick=()=>$('notice').hidden=true;
 function error(e){notice(e.message || String(e),true)}
 async function api(op,payload={}){
+  if(host){
+    const action=['mutate','add'].includes(op);
+    return host.call(action?'git_action':'git_query',{id:repo?.id,op,...payload});
+  }
   const response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Panel-Key':key||''},
     body:JSON.stringify({id:repo?.id,op,...payload})}).catch(()=>{throw Error('无法连接本地服务。请双击「仅启动服务.cmd」后刷新。')});
   const data=await response.json();
@@ -256,8 +270,18 @@ async function refresh(force=false){
   }
 }
 
+async function openTab(entry,scope,source=false){
+  if(!host || !repo)return;
+  const origin=repo;
+  try {
+    const args={id:origin.id,scope:scope==='conflict'?'working':scope,path:entry.path,oid:detail?.oid};
+    const target=source?await host.call('git_query',{...args,op:'source'}):await host.call('git_diff_tab',args);
+    if(origin===repo)await host.open(target.path);
+  }catch(e){error(e)}
+}
 function commands(entry,scope,guard){
   const list=[];
+  if(host&&entry.y!=='D'&&entry.status!=='D')list.push(['file','打开工作区文件',()=>openTab(entry,scope,true)]);
   if(scope==='staged')list.push(['minus','取消暂存更改',()=>mutate('unstage',entry)]);
   if(scope==='working'||scope==='conflict'){
     if(!entry.conflict&&!entry.submodule&&['M','D'].includes(entry.y))list.push(['undo','放弃更改',()=>mutate('discard',entry,guard)]);
@@ -290,7 +314,7 @@ function fileRow(entry,scope,all,depth=0){
   const actions=commands(entry,scope);
   for(const item of actions)buttons.append(tool(...item));
   row.append(label,buttons,create('span','tag',code==='?'?'U':entry.conflict?'!':code));
-  const open=()=>showDiff(entry,scope,all);
+  const open=()=>host?openTab(entry,scope):showDiff(entry,scope,all);
   row.onclick=open;
   row.onkeydown=e=>{
     if(e.target!==row)return;
@@ -513,6 +537,7 @@ $('options').onclick=()=>{
       try{await api('stop');auto=false;status('已停止服务，请启动后刷新','failed');$('commit').disabled=true;}catch(e){error(e)}
     }]
   ];
+  if(host)items.pop();
   menuAt(innerWidth,32,items);
 };
 document.addEventListener('keydown',e=>{
@@ -536,12 +561,12 @@ function tick(){
   if(auto&&!document.hidden&&!document.querySelector('dialog[open]'))refresh();
 }
 async function start(){
-  document.documentElement.dataset.theme=localStorage.theme==='light'?'light':'dark';
+  document.documentElement.dataset.theme=(localStorage.theme||host?.theme)==='light'?'light':'dark';
   layout();toggleGraph();resize(localStorage.graphSize);
   $('message').disabled=true;
   try{
     repos=(await api('list')).repos;
-    localStorage.panelKey=key;
+    if(!host)localStorage.panelKey=key;
     const target=repos.find(r=>r.id===(params.get('repo')||localStorage.lastRepo)) || repos[0];
     if(target)selectRepo(target);
     else {status('请选择本地 Git 仓库');pick();}
