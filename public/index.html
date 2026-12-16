@@ -9,10 +9,12 @@
 </head>
 <body>
   <header class="row titlebar">
-    <span class="fill title">源代码管理</span>
+    <span class="fill title clip">源代码管理</span>
     <button id="search" title="筛选文件 (Ctrl+F)" data-i="search"></button>
     <button id="layout" title="切换文件视图" data-i="tree"></button>
     <button id="refresh" title="刷新 (F5)" data-i="refresh"></button>
+    <button id="pull" class="remote-action" title="拉取" disabled><span data-i="pull"></span><span>拉取</span></button>
+    <button id="push" class="remote-action" title="推送" disabled><span data-i="push"></span><span>推送</span></button>
     <button id="options" title="更多操作" data-i="more"></button>
   </header>
   <div id="repoBar" class="row">

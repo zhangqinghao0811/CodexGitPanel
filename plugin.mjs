@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {lstat,mkdir,realpath,readFile,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {repositories,dataDir} from './repositories.mjs';
+import {projectId} from './project.mjs';
 import {status} from './git.mjs';
 import {commitFiles} from './history.mjs';
 import {makeActions} from './server.mjs';
@@ -34,7 +35,7 @@ const tools=[
   operation('git_query','读取当前面板的 Git 状态与差异',{...common,op:string,refresh:{type:'boolean'}},true),
   operation('git_view_diff','读取独立标签页的文件差异',{name:string},true),
   operation('git_diff_tab','为单文件差异创建本地查看入口',common,false),
-  operation('git_action','操作选中仓库的暂存区和工作区',{id:string,op:string,root:string,action:string,path:string,message:string,guard:string,head:string,indexId:string,branch:string},false),
+  operation('git_action','管理所选仓库、暂存区和工作区，拉取或推送当前分支',{id:string,op:string,root:string,action:string,path:string,message:string,guard:string,head:string,indexId:string,branch:string,upstream:string},false),
 ];
 const asset=file=>readFile(new URL('./public/'+file,import.meta.url),'utf8');
 
@@ -83,12 +84,16 @@ export function makePlugin(repos,dir=dataDir) {
     return actions.api(request);
   }
   const folder=path.join(dir,'views');
-  async function invoke(name,args) {
+  async function invoke(name,args,meta) {
     if(name==='git_panel'||name==='git_panel_file')return {ready:true};
     if(name==='git_view')return {ready:true,file:args.file};
     if(name==='git_query'){
+      if(args.op==='list'){
+        const {repos}=await api(args);
+        return {repos,projectId:await projectId(repos,meta)};
+      }
       if(args.op==='source')return {path:await sourcePath(await (await getRepos()).get(args.id),args)};
-      if(!['list','status','history','files','diff'].includes(args.op))throw Error('不支持该查询');
+      if(!['status','history','files','diff'].includes(args.op))throw Error('不支持该查询');
       return api(args);
     }
     if(name==='git_action'&&['add','mutate'].includes(args.op))return api(args);
@@ -118,7 +123,7 @@ export function makePlugin(repos,dir=dataDir) {
   }
   return async function dispatch({method,params={}}) {
     switch(method){
-      case 'initialize':return {protocolVersion:params.protocolVersion||'2025-11-25',serverInfo:{name:'git-panel',title:'Git 源代码管理',version:'0.2.1'},capabilities:{tools:{},resources:{}}};
+      case 'initialize':return {protocolVersion:params.protocolVersion||'2025-11-25',serverInfo:{name:'git-panel',title:'Git 源代码管理',version:'0.3.0'},capabilities:{tools:{},resources:{}}};
       case 'ping':return {};
       case 'tools/list':return {tools};
       case 'resources/templates/list':return {resourceTemplates:[]};
@@ -126,7 +131,7 @@ export function makePlugin(repos,dir=dataDir) {
       case 'resources/read':return {contents:[{uri:params.uri,mimeType,text:await htmlFor(params.uri),_meta:{ui:{prefersBorder:false}}}]};
       case 'tools/call':
         try {
-          const structuredContent=await invoke(params.name,params.arguments||{});
+          const structuredContent=await invoke(params.name,params.arguments||{},params._meta);
           const title=tools.find(item=>item.name===params.name).title;
           return {content:[{type:'text',text:title+'已就绪。'}],structuredContent};
         }catch(e){return {isError:true,content:[{type:'text',text:e.message}]} }

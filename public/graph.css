@@ -1,3 +1,14 @@
+#graph {
+  container-type: inline-size;
+  --graph-remote: #ca9afe;
+  --graph-remote-side: #e5aff6;
+  --graph-local-side: #53c9e9;
+}
+[data-theme=light] #graph {
+  --graph-remote: #7930a9;
+  --graph-remote-side: #a34eaf;
+  --graph-local-side: #007d9c;
+}
 .graph-row {
   width: 100%;
   height: 24px;
@@ -25,15 +36,11 @@
   outline-offset: -1px;
 }
 .graph-row svg { flex-shrink: 0; }
-.graph-ink-0 { color: var(--blue); }
-.graph-ink-1 { color: #c68af9; }
-.graph-ink-2 { color: var(--green); }
-.graph-ink-3 { color: #dbaa62; }
-.graph-ink-4 { color: var(--red); }
-.graph-ink-5 { color: #44bcb2; }
-[data-theme=light] .graph-ink-1 { color: #9252bc; }
-[data-theme=light] .graph-ink-3 { color: #936313; }
-[data-theme=light] .graph-ink-5 { color: #007873; }
+.graph-ink-local, .graph-local { color: var(--blue); }
+.graph-ink-remote, .graph-remote { color: var(--graph-remote); }
+.graph-ink-local-side { color: var(--graph-local-side); }
+.graph-ink-remote-side { color: var(--graph-remote-side); }
+.graph-tag { color: var(--yellow); }
 .graph-subject, .graph-author, .graph-ref {
   min-width: 0;
   overflow: hidden;
@@ -45,18 +52,33 @@
   font-size: 12px;
   color: var(--muted);
 }
-.graph-badge {
+.graph-badges {
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  max-width: 39%;
-  gap: 3px;
+  max-width: 51%;
+  gap: 4px;
   margin-left: auto;
-  padding: 0 5px;
-  border-radius: 3px;
   font-size: 11px;
   line-height: 17px;
-  color: var(--blue);
-  background: color-mix(in srgb, var(--blue) 16%, transparent);
+}
+.graph-badge {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 26px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, currentColor 15%, transparent);
+}
+.graph-extra { color: var(--muted); }
+@container (max-width: 350px) {
+  .graph-author { display: none; }
+  .graph-row { gap: 4px; padding: 0 5px; }
+  .graph-badge { padding: 0 3px; }
+}
+@container (max-width: 230px) {
+  .graph-ref, .graph-extra { display: none; }
+  .graph-badge { min-width: 0; }
 }
 .graph-empty { display: block; padding: 8px 20px; font-size: 13px; color: var(--muted); }

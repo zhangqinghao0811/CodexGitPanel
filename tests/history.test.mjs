@@ -46,3 +46,38 @@ test('history and changed files on a temporary repository with Unicode paths, re
     { path: '棋盘 2.txt', oldPath: '棋盘 1.txt', status: 'R' }
   ])
 })
+
+test('history separates nested local branches, remote aliases and tags, using the actual upstream', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'scm-refs-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const run = (...args) => git(root, ['-c', 'user.name=测试用户', '-c', 'user.email=scm@example.invalid',
+    '-c', 'core.hooksPath=disabled-hooks', '-c', 'commit.gpgSign=false', ...args])
+  await run('init', '--initial-branch=main')
+  await run('commit', '--allow-empty', '-m', '已推送')
+  assert.equal((await history(root)).commits[0].shared, false)
+  // Build local tracking refs directly. No remote transport is used.
+  await run('remote', 'add', 'Gitea', './unused.git')
+  await run('update-ref', 'refs/remotes/Gitea/main', 'HEAD')
+  await run('symbolic-ref', 'refs/remotes/Gitea/HEAD', 'refs/remotes/Gitea/main')
+  await run('branch', '--set-upstream-to=Gitea/main', 'main')
+  await run('branch', 'feature/ui')
+  await run('tag', 'v1')
+  const synced = (await history(root)).commits[0]
+  assert.equal(synced.shared, true)
+  assert.ok(synced.refs.includes('HEAD -> main'))
+  assert.ok(synced.refs.includes('tag: v1'))
+  assert.ok(synced.refs.includes('Gitea/main'))
+  const find = name => synced.decorations.find(ref => ref.name === name)
+  assert.equal(find('main').head, true)
+  assert.equal(find('feature/ui').kind, 'local')
+  assert.equal(find('v1').kind, 'tag')
+  assert.equal(find('Gitea/main').kind, 'remote')
+  assert.equal(find('Gitea/main').upstream, true)
+  assert.equal(find('Gitea/HEAD').upstream, false)
+
+  await run('commit', '--allow-empty', '-m', '本地更改')
+  await run('update-ref', 'refs/remotes/Gitea/other', 'HEAD')
+  assert.deepEqual((await history(root)).commits.map(c => c.shared), [false, true])
+  await run('update-ref', 'refs/remotes/Gitea/main', 'HEAD')
+  assert.deepEqual((await history(root)).commits.map(c => c.shared), [true, true])
+})

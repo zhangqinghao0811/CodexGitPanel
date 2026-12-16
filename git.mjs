@@ -78,7 +78,62 @@ export async function status(root) {
 
 const staged = entry => !entry.conflict && ![' ', '?'].includes(entry.x);
 
-export async function mutate(root, { action, path, message, indexId, head, branch }, verifyDiscard) {
+function checkSync(snapshot, current) {
+  if (!current.head || current.branch.startsWith('HEAD (')) throw new Error('请先切换到已有提交的本地分支。');
+  if (!current.upstream) throw new Error('当前分支没有上游，请先在 Git 中设置远端跟踪分支。');
+  if (current.entries.some(entry => entry.conflict)) throw new Error('请先解决冲突，再推送或拉取。');
+  if (['branch', 'head', 'indexId', 'upstream'].some(key => snapshot[key] !== current[key]))
+    throw new Error('分支、当前提交、暂存区或上游已变化，请刷新并重新确认。');
+}
+
+// Never take a remote, URL or refspec from the UI. Remote names can contain
+// slashes and the tracked branch can have a different name from the local one.
+async function syncBranch(root, snapshot, current) {
+  checkSync(snapshot, current);
+  const push = snapshot.action === 'push';
+  const label = push ? '推送' : '拉取';
+  // Git diagnostics can contain credentials, URLs and arbitrary remote output.
+  const run = async (args, fallback) => {
+    try { return (await git(root, args)).toString().trim(); }
+    catch (error) {
+      if (/超时|timed out/i.test(error.message)) throw new Error(label + '超时，请刷新后核对远端状态。');
+      if (/non-fast-forward|fetch first/i.test(error.message))
+        throw new Error('远端有新的提交，请先拉取并处理分支差异。');
+      if (/authentication failed|permission denied|access denied|401|403/i.test(error.message))
+        throw new Error(label + '失败，请检查 Git 凭据和仓库权限。');
+      throw new Error(fallback || label + '失败，请检查远端配置、网络和仓库权限。');
+    }
+  };
+  const local = 'refs/heads/' + current.branch;
+  const format = '%(refname)%00%(objectname)%00%(upstream:short)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream)';
+  const [ref, oid, upstream, remote, target, tracking] = (await run(['for-each-ref', '--format=' + format, local])).split('\0');
+  if (ref !== local || oid !== current.head || upstream !== current.upstream)
+    throw new Error('当前分支或上游已变化，请刷新后重试。');
+  if (!remote || remote === '.' || !target?.startsWith('refs/heads/') || !tracking?.startsWith('refs/remotes/'))
+    throw new Error('上游必须是已配置的远端分支。');
+  const urls = await run(['remote', 'get-url', ...(push ? ['--push'] : []), '--all', '--', remote]);
+  if (!urls || urls.includes('\n')) throw new Error('请先确认该远端只有一个目标地址。');
+
+  if (push) {
+    // Pin the reviewed commit even if HEAD moves during negotiation.
+    await run(['-c', 'remote.' + remote + '.mirror=false', 'push', '--no-follow-tags', '--no-recurse-submodules',
+      '--', remote, oid + ':' + target]);
+    return '推送完成';
+  }
+
+  await run(['fetch', '--no-tags', '--no-prune', '--no-prune-tags', '--no-recurse-submodules',
+    '--refmap=', '--', remote, target + ':' + tracking]);
+  const fetched = await run(['rev-parse', '--verify', tracking + '^{commit}']);
+  const updated = await status(root);
+  checkSync(snapshot, updated);
+  if (updated.ahead && updated.behind) throw new Error('本地和远端已分叉，无法快进。请在 Git 中合并或变基后重试。');
+  await run(['merge', '--ff-only', '--no-squash', '--no-autostash', '--no-overwrite-ignore', fetched],
+    '无法快进，请检查本地更改是否会被覆盖，或分支是否已分叉。');
+  return updated.behind ? '已快进到远端最新提交' : '拉取完成，当前分支已包含远端提交';
+}
+
+export async function mutate(root, payload, verifyDiscard) {
+  const { action, path, message, indexId, head, branch } = payload;
   const top = (await git(root, ['rev-parse', '--show-toplevel'])).toString().replace(/\r?\n$/, '');
   if (relative(await realpath(root), await realpath(top))) throw new Error('请从仓库根目录操作。');
   const current = await status(root);
@@ -86,6 +141,9 @@ export async function mutate(root, { action, path, message, indexId, head, branc
   if (current.entries.some(item => item.conflict) && ['stageAll', 'unstageAll', 'commit'].includes(action))
     throw new Error('请先逐个解决冲突并暂存。');
   switch (action) {
+    case 'pull':
+    case 'push':
+      return syncBranch(root, payload, current);
     case 'stage':
     case 'stageAll': {
       const all = action === 'stageAll';

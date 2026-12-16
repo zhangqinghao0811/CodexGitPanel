@@ -7,7 +7,7 @@ const target=path.join(folder,'plugins',manifest.name);
 const registry=path.join(folder,'.agents','plugins');
 await mkdir(registry,{recursive:true});
 await mkdir(path.join(target,'public'),{recursive:true});
-const files=['plugin.json','mcp.json','plugin.mjs','server.mjs','git.mjs','repositories.mjs','diff.mjs','history.mjs','package.json',
+const files=['plugin.json','mcp.json','plugin.mjs','project.mjs','server.mjs','git.mjs','repositories.mjs','diff.mjs','history.mjs','package.json',
   ...['app.js','app.css','icons.js','diff.js','diff.css','graph.js','graph.css','host.js','viewer.js','index.html','git.svg'].map(file=>'public/'+file)];
 for(const file of files) await copyFile(new URL('./'+file,import.meta.url),path.join(target,file));
 await writeFile(path.join(registry,'marketplace.json'),JSON.stringify({

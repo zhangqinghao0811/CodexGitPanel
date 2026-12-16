@@ -58,7 +58,7 @@ export async function connectHost() {
   try {
     init = await request('ui/initialize', {
       protocolVersion:'2026-01-26',
-      appInfo:{name:'Codex Git Panel', version:'0.2.1'},
+      appInfo:{name:'Codex Git Panel', version:'0.3.0'},
       appCapabilities:{},
     }, 15000);
     post({method:'ui/notifications/initialized', params:{}});
@@ -69,7 +69,8 @@ export async function connectHost() {
   return {
     theme: init.hostContext?.theme,
     async call(name, params = {}) {
-      const result = await request('tools/call', {name, arguments:params});
+      const args=Object.fromEntries(Object.entries(params).filter(([,v])=>v!==undefined));
+      const result = await request('tools/call', {name, arguments:args});
       if (result?.isError) throw Error(toolError(result));
       if (!result?.structuredContent) throw Error('Git 工具未返回数据。');
       return result.structuredContent;

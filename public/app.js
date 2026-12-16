@@ -173,7 +173,7 @@ function selectRepo(item){
   folds.clear();
   lastSignature=undefined;
   snapshot=null;repo=item;loading=false;
-  localStorage.lastRepo=item.id;
+  if(!host)localStorage.lastRepo=item.id;
   $('name').textContent=item.name;
   $('repo').title=item.root+'  ·  切换仓库 (Ctrl+P)';
   document.title=item.name+' · 源代码管理';
@@ -183,8 +183,27 @@ function selectRepo(item){
   $('filter').value='';$('filterBox').hidden=true;
   $('groups').replaceChildren();$('graph').replaceChildren();
   $('notice').hidden=true;
-  status('正在读取仓库…','pending');updateCommit();refresh(true);
+  status('正在读取仓库…','pending');updateCommit();updateSync();refresh(true);
 }
+const remoteActions={pull:'拉取',push:'推送'};
+function updateSync(currentAction){
+  const unavailable=!snapshot?'正在读取仓库':
+    !snapshot.head||snapshot.branch.startsWith('HEAD (')?'请先切换到已有提交的本地分支':
+    !snapshot.upstream?'当前分支未设置上游':conflicts(snapshot).length?'请先解决冲突':'';
+  for(const [action,label] of Object.entries(remoteActions)){
+    const button=$(action);
+    button.disabled=busy||!!unavailable;
+    button.setAttribute('aria-busy',String(currentAction===action));
+    button.setAttribute('aria-label',label);
+    const pulling=action==='pull';
+    const count=pulling?snapshot?.behind:snapshot?.ahead;
+    button.dataset.pending=String(!!count);
+    const target=unavailable||(pulling?'从 '+snapshot.upstream+' 拉取到 '+snapshot.branch+'（仅快进）':
+      '推送 '+snapshot.branch+' 到 '+snapshot.upstream);
+    button.title=(unavailable?label+' · ':'')+target+(count?' · '+count+' 个提交':'');
+  }
+}
+for(const action of Object.keys(remoteActions))$(action).onclick=()=>mutate(action);
 function updateCommit(){
   const count=stages(snapshot).length;
   $('commit').disabled=busy||!count||!$('message').value.trim()||!!conflicts(snapshot).length;
@@ -198,11 +217,11 @@ $('commit').onclick=()=>mutate('commit');
 async function mutate(action,entry,guard){
   if(busy||!snapshot)return;
   if(action==='commit'&&$('commit').disabled)return;
-  const {head,indexId,branch}=snapshot;
+  const {head,indexId,branch,upstream}=snapshot;
   const message=$('message').value;
-  busy=true;version++;loading=false;updateCommit();
+  busy=true;version++;loading=false;updateCommit();updateSync(action);
   $('repo').disabled=$('message').disabled=true;
-  const names={stage:'暂存',unstage:'取消暂存',stageAll:'暂存全部更改',unstageAll:'取消全部暂存',commit:'提交',discard:'还原'};
+  const names={...remoteActions,stage:'暂存',unstage:'取消暂存',stageAll:'暂存全部更改',unstageAll:'取消全部暂存',commit:'提交',discard:'还原'};
   try{
     if(action==='discard'){
       if(!guard) guard=(await api('diff',{scope:'working',path:entry.path})).guard;
@@ -211,7 +230,8 @@ async function mutate(action,entry,guard){
     }
     if(action==='stage'&&entry.conflict&&!await confirmAction('标记冲突已解决？',entry.path+'\n请确认已在编辑器中解决此文件的冲突。','暂存'))return;
     status('正在'+names[action]+'…','pending');
-    await api('mutate',{action,path:entry?.path,guard,message:action==='commit'?message:undefined,head,indexId,branch});
+    const result=await api('mutate',{action,path:entry?.path,guard,message:action==='commit'?message:undefined,head,indexId,branch,upstream});
+    if(remoteActions[action])notice(result.info+' · '+upstream);
     if(action==='commit'){
       $('message').value='';localStorage.removeItem(draft());
       notice('已提交到 '+branch+'，未推送到远端');
@@ -220,7 +240,7 @@ async function mutate(action,entry,guard){
   }catch(e){error(e)}
   finally{
     busy=false;$('repo').disabled=$('message').disabled=false;
-    await refresh(true);updateCommit();
+    updateSync();await refresh(true);updateCommit();
   }
 }
 async function loadHistory(){
@@ -241,7 +261,7 @@ async function refresh(force=false){
     const data=await api('status');
     if(ticket!==version)return;
     const signature=JSON.stringify(data);
-    const newHead=snapshot?.head!==data.head || snapshot?.branch!==data.branch;
+    const newHead=['head','branch','upstream','ahead','behind'].some(field=>snapshot?.[field]!==data[field]);
     snapshot=data;
     if(force||signature!==lastSignature){
       $('branch').textContent=data.branch || 'HEAD';
@@ -252,7 +272,7 @@ async function refresh(force=false){
       if(newHead||force)loadHistory();
       lastSignature=signature;
     }
-    updateCommit();
+    updateCommit();updateSync();
     status(auto?'自动刷新':'手动刷新');
     if(selected && selected.scope!=='history' && !document.querySelector('dialog[open]')) {
       const entry=data.entries.find(e=>e.path===selected.entry.path);
@@ -565,9 +585,11 @@ async function start(){
   layout();toggleGraph();resize(localStorage.graphSize);
   $('message').disabled=true;
   try{
-    repos=(await api('list')).repos;
+    const list=await api('list');
+    repos=list.repos;
     if(!host)localStorage.panelKey=key;
-    const target=repos.find(r=>r.id===(params.get('repo')||localStorage.lastRepo)) || repos[0];
+    const target=host?repos.find(r=>r.id===list.projectId):
+      repos.find(r=>r.id===(params.get('repo')||localStorage.lastRepo))||repos[0];
     if(target)selectRepo(target);
     else {status('请选择本地 Git 仓库');pick();}
     setInterval(tick,4500);

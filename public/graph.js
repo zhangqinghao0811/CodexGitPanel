@@ -1,17 +1,20 @@
 // Traverse children before their parents. A lane tracks the next commit we expect to
 // encounter on a branch. Joins remove a lane and merges introduce additional lanes.
 function lanesFor(commits) {
-  let lanes = [], color = 0, width = 1
+  let lanes = [], width = 1
   const rows = commits.map(commit => {
     const incoming = lanes
     const index = incoming.findIndex(l => l.oid === commit.oid)
     const col = index < 0 ? incoming.length : index
-    const ink = index < 0 ? color++ % 6 : incoming[col].ink
+    // A line keeps the child's color until it reaches the parent node. The
+    // first shared node then switches the outgoing line to the remote color.
+    const base = commit.shared ? 'remote' : 'local'
+    const ink = col ? base + '-side' : base
     const segments = incoming.map(({ ink }, i) => [i, 0, i, 12, ink])
     lanes = incoming.filter(l => l.oid !== commit.oid)
     for (const [i, oid] of commit.parents.entries()) {
       if (lanes.some(l => l.oid === oid)) continue
-      lanes.splice(col + i, 0, { oid, ink: i ? color++ % 6 : ink })
+      lanes.splice(col + i, 0, { oid, ink: i ? base + '-side' : ink })
     }
     for (const [i, lane] of lanes.entries()) {
       const from = incoming.indexOf(lane)
@@ -42,7 +45,7 @@ function track({ col, ink, segments }, { width, spacing }, tip) {
     el.append(svg('path', { d, class: 'graph-ink-' + color, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6 }))
   }
   const center = { cx: x(col), cy: 12, class: 'graph-ink-' + ink }
-  if (tip) el.append(svg('circle', { ...center, r: 5, stroke: 'currentColor', 'stroke-width': 1.5, fill: 'var(--panel)' }))
+  if (tip) el.append(svg('circle', { ...center, r: 5, stroke: 'var(--blue)', 'stroke-width': 1.5, fill: 'var(--panel)' }))
   el.append(svg('circle', { ...center, r: tip ? 2.7 : 3.7, fill: 'currentColor' }))
   return el
 }
@@ -54,17 +57,31 @@ function text(cls, value) {
   return span
 }
 
-function refBadge(refs) {
-  const ref = refs.find(r => r.startsWith('HEAD -> ')) ?? refs[0]
-  const tag = ref.startsWith('tag: ')
-  const label = ref.replace(/^(HEAD -> |tag: )/, '')
-  const el = text('badge', '')
+const icons = {
+  local: 'M4 5v6M4 9C4 6 12 9 12 5M2 3a2 2 0 1 0 4 0a2 2 0 1 0-4 0M10 3a2 2 0 1 0 4 0a2 2 0 1 0-4 0M2 13a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+  remote: 'M4 13a3 3 0 0 1-.5-5.96A4.5 4.5 0 0 1 12.45 7 3 3 0 0 1 12 13Z',
+  tag: 'M2 2H8L15 9L9 15L2 8ZM5 5h1v1H5Z'
+}
+const labels = { local: '本地分支', remote: '远端分支', tag: '标签' }
+
+function refBadge({ kind, name }) {
+  const el = text('badge graph-' + kind, '')
+  el.title = labels[kind] + ' · ' + name
   const symbol = svg('svg', { width: 13, height: 14, viewBox: '0 0 16 16', 'aria-hidden': true })
-  const d = tag ? 'M2 2H8L15 9L9 15L2 8ZM5 5h1v1H5Z' :
-    'M4 5v6M4 9C4 6 12 9 12 5M2 3a2 2 0 1 0 4 0a2 2 0 1 0-4 0M10 3a2 2 0 1 0 4 0a2 2 0 1 0-4 0M2 13a2 2 0 1 0 4 0a2 2 0 1 0-4 0'
-  symbol.append(svg('path', { d, stroke: 'currentColor', 'stroke-width': 1.5, fill: 'none' }))
-  el.append(symbol, text('ref', label))
-  if (refs.length > 1) el.append('+' + (refs.length - 1))
+  symbol.append(svg('path', { d: icons[kind], stroke: 'currentColor', 'stroke-width': 1.5, fill: 'none' }))
+  el.append(symbol, text('ref', name))
+  return el
+}
+
+function refBadges(refs) {
+  const el = text('badges', '')
+  const local = refs.find(r => r.head) ?? refs.find(r => r.kind === 'local')
+  const remote = refs.find(r => r.upstream) ?? refs.find(r => r.kind === 'remote' && !r.name.endsWith('/HEAD'))
+  const visible = [local, remote].filter(Boolean)
+  if (!visible.length) visible.push(refs[0])
+  for (const item of visible) el.append(refBadge(item))
+  const extra = refs.filter(r => !visible.includes(r) && !(r.kind === 'remote' && r.name.endsWith('/HEAD')))
+  if (extra.length) el.append(text('extra', '+' + extra.length))
   return el
 }
 
@@ -84,10 +101,16 @@ export function renderGraph(container, { commits }, { onSelect }) {
     button.tabIndex = -1
     const subject = commit.subject || '（无提交说明）'
     const date = new Date(commit.time * 1000).toLocaleString('zh-CN', { hour12: false })
-    button.title = [subject, commit.author + '  ·  ' + date, commit.oid.slice(0, 8), ...commit.refs].join('\n')
+    // A running standalone server can still return short names until restarted.
+    const refs = commit.decorations ?? commit.refs.map(ref => ({
+      kind: ref.startsWith('tag: ') ? 'tag' : 'local', head: ref.startsWith('HEAD -> '),
+      name: ref.replace(/^(HEAD -> |tag: )/, '')
+    }))
+    const details = refs.map(ref => labels[ref.kind] + ' · ' + ref.name)
+    button.title = [subject, commit.author + '  ·  ' + date, commit.oid.slice(0, 8), ...details].join('\n')
     button.setAttribute('aria-label', button.title)
     button.append(track(layout.rows[i], layout, i === 0), text('subject', subject), text('author', commit.author))
-    if (commit.refs.length) button.append(refBadge(commit.refs))
+    if (refs.length) button.append(refBadges(refs))
     button.addEventListener('click', () => onSelect(commit))
     button.addEventListener('keydown', e => {
       const target = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: commits.length - 1 }[e.key]

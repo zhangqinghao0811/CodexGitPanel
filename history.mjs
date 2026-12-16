@@ -2,19 +2,37 @@ import { git } from './git.mjs'
 
 const OID = /^(?:[\da-f]{40}|[\da-f]{64})$/
 
+// Short decorations lose the distinction between e.g. a local branch called
+// "team/topic" and the branch "topic" on the remote "team".
+function decoration(ref, upstream) {
+  const name = ref.replace(/^(HEAD -> |tag: )/, '')
+  if (name.startsWith('refs/remotes/')) return { kind: 'remote', name: name.slice(13), upstream: name === upstream }
+  if (name.startsWith('refs/tags/')) return { kind: 'tag', name: name.slice(10) }
+  return { kind: 'local', name: name.replace(/^refs\/heads\//, ''), head: ref.startsWith('HEAD -> ') || ref === 'HEAD' }
+}
+
 export async function history(root) {
-  const head = (await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], { ok: [0, 1] })).toString().trim()
+  const resolve = async (...args) => (await git(root, ['rev-parse', '--verify', '--quiet', ...args], { ok: [0, 1] })).toString().trim()
+  const [head, upstream] = await Promise.all([resolve('HEAD^{commit}'), resolve('--symbolic-full-name', '@{upstream}')])
   if (!head) return { commits: [] }
-  const log = await git(root, [
-    'log', '--max-count=60', '--topo-order', '--no-color', '--no-notes', '--no-show-signature',
-    '--decorate=short', '--encoding=UTF-8', '-z', '--format=%H%x00%P%x00%at%x00%an%x00%s%x00%D', head, '--'
+  // Compare reachability, not row positions. The upstream tip may be ahead,
+  // divergent, on a merged lane or outside the visible history.
+  const compare = upstream.startsWith('refs/remotes/') ? upstream : '--remotes'
+  const order = ['--max-count=60', '--topo-order']
+  const [log, local] = await Promise.all([
+    git(root, ['log', ...order, '--no-color', '--no-notes', '--no-show-signature', '--decorate=full',
+      '--encoding=UTF-8', '-z', '--format=%H%x00%P%x00%at%x00%an%x00%s%x00%D', head, '--']),
+    git(root, ['rev-list', ...order, head, '--not', compare, '--'])
   ])
+  const localOnly = new Set(local.toString().trim().split('\n'))
   const fields = log.toString().split('\0')
   const commits = []
   for (let i = 0; i + 5 < fields.length; i += 6) {
     const [oid, parents, time, author, subject, refs] = fields.slice(i, i + 6)
+    const decorations = refs ? refs.split(', ').map(ref => decoration(ref, upstream)) : []
     commits.push({ oid, parents: parents ? parents.split(' ') : [], time: Number(time), author,
-      subject, refs: refs ? refs.split(', ') : [] })
+      subject, shared: !localOnly.has(oid), decorations,
+      refs: decorations.map(d => (d.kind === 'tag' ? 'tag: ' : d.head && d.name !== 'HEAD' ? 'HEAD -> ' : '') + d.name) })
   }
   return { commits }
 }
