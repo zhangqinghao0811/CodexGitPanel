@@ -8,14 +8,22 @@ import {htmlFor} from '../plugin.mjs';
 // mutation is involved; exercise the button handlers and JSON-RPC payloads.
 async function mount(projectId){
   const html=await htmlFor('ui://git-panel/changes.html');
-  const node=()=>({
-    dataset:{},value:'',style:{removeProperty(){}},classList:{toggle(){},add(){},remove(){}},
-    setAttribute(k,v){this[k]=v},addEventListener(){},append(){},replaceChildren(){},
-    focus(){},showModal(){this.open=true}
-  });
+  const created=[];
+  const node=()=>{
+    const classes=new Set();
+    const el={
+      dataset:{},value:'',style:{removeProperty(){}},classes,
+      classList:{toggle(k,v){if(v)classes.add(k);else classes.delete(k)},add(k){classes.add(k)},remove(k){classes.delete(k)}},
+      setAttribute(k,v){this[k]=String(v)},addEventListener(){},append(){},replaceChildren(){},
+      focus(){},showModal(){this.open=true}
+    };
+    created.push(el);
+    return el;
+  };
   const controls=Object.fromEntries([...html.matchAll(/ id="([^"]+)"/g)].map(([,id])=>[id,node()]));
   const document={body:{set textContent(msg){throw Error(msg)}},documentElement:node(),addEventListener(){},getElementById:id=>controls[id],
-    createElement:node,createElementNS:node,querySelectorAll:()=>[],querySelector:()=>null};
+    createElement:node,createElementNS:node,querySelector:()=>null,
+    querySelectorAll:selector=>selector==='.file[data-path][data-scope]'?created.filter(el=>el.dataset.path):[]};
   const storage={lastRepo:'a',graph:'false',getItem:()=>null};
   const repos=['a','b'].map(id=>({id,root:'/'+id,name:'repo-'+id}));
   const calls=[];
@@ -35,8 +43,48 @@ async function mount(projectId){
   const code=html.match(/<script type="module">([\s\S]+?)<\/script>/)[1];
   await runInNewContext(code,{window,document,URLSearchParams,matchMedia:node,setTimeout(){},clearTimeout(){},setInterval(){}});
   await settle();
-  return {controls,calls,storage,state};
+  return {controls,calls,storage,state,created,html};
 }
+
+test('graph header groups pull, push and refresh in order and folds them together',async()=>{
+  const {html,controls}=await mount('b');
+  assert.doesNotMatch(html.match(/<header\b[^>]*>[\s\S]*?<\/header>/)[0],/id="(pull|push)"/);
+  const actions=html.match(/<section id="history">[\s\S]*?<div id="graphActions"[^>]*>([\s\S]*?)<\/div>/)[1];
+  assert.deepEqual([...actions.matchAll(/<button id="([^"]+)"/g)].map(m=>m[1]),['pull','push','graphRefresh']);
+  assert.equal(controls.graphActions.hidden,true);
+  controls.graphToggle.onclick();
+  assert.equal(controls.graphActions.hidden,false);
+  controls.graphToggle.onclick();
+  assert.equal(controls.graphActions.hidden,true);
+});
+
+test('document icons do not inherit file row styles, selection or keyboard focus',async()=>{
+  const {controls,state,created}=await mount('b');
+  state.entries=['PHYSICS.md','LICENSE','game.gd','map.png','level.json'].map(path=>({path,x:' ',y:'M'}));
+  await controls.refresh.onclick();
+  const icons=created.filter(el=>el.classes.has('file-icon'));
+  assert.deepEqual(icons.map(el=>el.dataset.kind),['file','file','code','image','data']);
+  for(const icon of icons){
+    assert.deepEqual([...icon.classes],['file-icon']);
+    assert.equal(icon.width,'15');
+    assert.equal(icon.height,'15');
+    assert.equal(icon['aria-hidden'],'true');
+  }
+  const rows=created.filter(el=>el.dataset.path);
+  let focused;
+  for(const row of rows){
+    row.closest=()=>({querySelectorAll:selector=>{
+      assert.equal(selector,'.file[data-path][data-scope]');
+      return rows;
+    }});
+    row.focus=()=>{focused=row.dataset.path};
+    assert.equal(row.classes.has('chosen'),false);
+  }
+  rows[0].onkeydown({target:rows[0],key:'ArrowDown',preventDefault(){}});
+  assert.equal(focused,'LICENSE');
+  rows[1].onkeydown({target:rows[1],key:'ArrowUp',preventDefault(){}});
+  assert.equal(focused,'PHYSICS.md');
+});
 
 test('desktop panel ignores global lastRepo and routes toolbar actions to the thread repository',async()=>{
   const {controls,calls,storage,state}=await mount('b');

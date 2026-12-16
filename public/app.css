@@ -32,10 +32,9 @@ svg,[data-i]:not(button){flex:none;display:inline-flex;vertical-align:middle}
 .scroll{flex:1;overflow:auto;min-height:0;overscroll-behavior:contain}
 .titlebar{height:35px;padding:0 8px 0 17px;gap:2px}
 .title{font-size:12px;letter-spacing:.5px}
-.remote-action{gap:3px;font-size:12px}
-.remote-action[data-pending=true]:enabled svg{color:var(--blue)}
-.remote-action[aria-busy=true]{color:var(--blue);opacity:1}
-@media(max-width:346px){.remote-action span:last-child{display:none}}
+#graphActions{gap:1px}
+#graphActions [data-pending=true]:enabled svg{color:var(--blue)}
+#graphActions [aria-busy=true]{color:var(--blue);opacity:1}
 #repoBar{min-height:30px;padding:0 10px 0 8px;border-top:1px solid var(--border);gap:5px}
 #repo{justify-content:flex-start;gap:7px;padding-left:5px;min-width:0}
 #repo:hover,#branchInfo:hover{color:var(--text)}
@@ -84,10 +83,10 @@ textarea{resize:vertical;min-height:30px;max-height:min(27vh,220px);line-height:
 .file .actions{display:none;color:var(--text)}
 .file:hover .actions,.file:focus-within .actions{display:flex}
 .actions button,#diffActions button{min-height:21px;padding:2px 3px}
-.file>svg{color:#9cb3ca}
-.file>svg.code{color:#66a4df}
-.file>svg.image{color:#bc98d8}
-.file>svg.data{color:#daa85b}
+.file-icon{color:var(--muted)}
+.file-icon[data-kind=code]{color:#66a4df}
+.file-icon[data-kind=image]{color:#bc98d8}
+.file-icon[data-kind=data]{color:#daa85b}
 .folder{padding-left:10px;gap:4px;width:100%;justify-content:flex-start}
 .folder svg:nth-of-type(2){color:#ba965f}
 .empty{padding:26px 16px;gap:8px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px}

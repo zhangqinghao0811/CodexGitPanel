@@ -13,8 +13,6 @@
     <button id="search" title="筛选文件 (Ctrl+F)" data-i="search"></button>
     <button id="layout" title="切换文件视图" data-i="tree"></button>
     <button id="refresh" title="刷新 (F5)" data-i="refresh"></button>
-    <button id="pull" class="remote-action" title="拉取" disabled><span data-i="pull"></span><span>拉取</span></button>
-    <button id="push" class="remote-action" title="推送" disabled><span data-i="push"></span><span>推送</span></button>
     <button id="options" title="更多操作" data-i="more"></button>
   </header>
   <div id="repoBar" class="row">
@@ -40,8 +38,12 @@
       <div id="resize" role="separator" aria-label="调整提交历史高度" title="拖动调整高度，双击重置"></div>
       <section id="history">
         <div class="row section">
-          <button id="graphToggle" class="row fill heading"><span id="graphCaret" data-i="down"></span>源代码管理图</button>
-          <button id="graphRefresh" data-i="refresh" title="刷新提交历史"></button>
+          <button id="graphToggle" class="row fill heading" aria-controls="graph"><span id="graphCaret" data-i="down"></span>图形</button>
+          <div id="graphActions" class="row" role="group" aria-label="提交图操作">
+            <button id="pull" data-i="pull" title="拉取" disabled></button>
+            <button id="push" data-i="push" title="推送" disabled></button>
+            <button id="graphRefresh" data-i="refresh" title="刷新提交历史"></button>
+          </div>
         </div>
         <div id="graph" class="scroll"></div>
       </section>

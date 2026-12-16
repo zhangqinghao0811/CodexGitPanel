@@ -58,7 +58,7 @@ export async function connectHost() {
   try {
     init = await request('ui/initialize', {
       protocolVersion:'2026-01-26',
-      appInfo:{name:'Codex Git Panel', version:'0.3.0'},
+      appInfo:{name:'Codex Git Panel', version:'0.3.1'},
       appCapabilities:{},
     }, 15000);
     post({method:'ui/notifications/initialized', params:{}});

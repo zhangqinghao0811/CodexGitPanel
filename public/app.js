@@ -309,12 +309,16 @@ function commands(entry,scope,guard){
   }
   return list;
 }
+const fileRowSelector='.file[data-path][data-scope]';
 function fileIcon(path){
   const ext=path.split('.').at(-1).toLowerCase();
   const type=/^(js|ts|cs|gd|rs|mjs|css|html|py|cpp|c|h|java|go|lua|gdshader)$/.test(ext)?'code':
     /^(png|webp|jpeg|jpg|svg|ico|tga|bmp)$/.test(ext)?'image':
     /^(json|yml|cfg|toml|tres|tscn|godot|xml)$/.test(ext)?'data':'file';
-  const el=icon(type,15);el.classList.add(type);return el;
+  const el=icon(type,15);
+  el.classList.add('file-icon');
+  el.dataset.kind=type;
+  return el;
 }
 function fileRow(entry,scope,all,depth=0){
   const code=entry.conflict?'U':scope==='staged'?entry.x:scope==='history'?entry.status:entry.y;
@@ -341,7 +345,7 @@ function fileRow(entry,scope,all,depth=0){
     if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}
     if(['ArrowUp','ArrowDown'].includes(e.key)){
       e.preventDefault();
-      const rows=[...row.closest('.scroll').querySelectorAll('.file')];
+      const rows=[...row.closest('.scroll').querySelectorAll(fileRowSelector)];
       rows[rows.indexOf(row)+(e.key==='ArrowDown'?1:-1)]?.focus();
     }
   };
@@ -422,7 +426,9 @@ function renderGroups(){
   highlight();
 }
 function highlight(){
-  document.querySelectorAll('.file').forEach(el=>el.classList.toggle('chosen',el.dataset.path===selected?.entry.path&&el.dataset.scope===selected?.scope));
+  document.querySelectorAll(fileRowSelector).forEach(el=>{
+    el.classList.toggle('chosen',!!selected&&el.dataset.path===selected.entry.path&&el.dataset.scope===selected.scope);
+  });
 }
 function renderFiles(){
   if(detail?.files)$('files').replaceChildren(fileList(detail.files,'history'));
@@ -517,7 +523,7 @@ $('filterClose').onclick=()=>{$('filterBox').hidden=true;$('filter').value='';re
 $('refresh').onclick=()=>refresh(true);
 function toggleGraph(){
   $('history').classList.toggle('folded',!graphOpen);
-  $('graph').hidden=$('graphRefresh').hidden=!graphOpen;
+  $('graph').hidden=$('graphActions').hidden=!graphOpen;
   $('graphToggle').setAttribute('aria-expanded',String(graphOpen));
   $('graphCaret').replaceChildren(icon(graphOpen?'down':'right'));
   if(graphOpen)loadHistory();
