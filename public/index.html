@@ -72,7 +72,22 @@
   </section>
   <div class="row" id="status"><span id="statusText" class="fill clip">正在连接…</span><span id="counts"></span></div>
   <div id="menu" hidden></div>
+  <section id="commitPreview" aria-label="提交详情" hidden>
+    <div id="commitText">
+      <div id="commitLog"></div>
+      <div id="commitMeta"></div>
+    </div>
+    <div class="row">
+      <code id="commitId" class="fill clip"></code>
+      <button id="copyCommitId" data-i="copy">复制提交 ID</button>
+      <button id="copyCommitMessage" data-i="copy">复制提交信息</button>
+    </div>
+  </section>
   <div id="notice" class="row" role="status" hidden><span id="noticeText" class="fill"></span><button id="dismiss" title="关闭" data-i="close"></button></div>
+  <dialog id="copyDialog">
+    <div class="row dialogTitle"><label for="copyText" class="fill">按 Ctrl+C 复制选中的内容</label><button data-close title="关闭" data-i="close"></button></div>
+    <textarea id="copyText" readonly rows="5"></textarea>
+  </dialog>
   <dialog id="picker">
     <div class="row dialogTitle"><b class="fill">切换仓库</b><button data-close title="关闭" data-i="close"></button></div>
     <input id="query" placeholder="搜索仓库或粘贴本地目录" aria-label="搜索仓库或粘贴本地目录" autocomplete="off">

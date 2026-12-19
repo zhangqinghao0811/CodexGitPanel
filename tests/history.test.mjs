@@ -23,15 +23,18 @@ test('history and changed files on a temporary repository with Unicode paths, re
   const initial = (await history(root)).commits[0]
   assert.equal(initial.author, '测试用户')
   assert.equal(initial.subject, '初始版本')
+  assert.equal(initial.message, '初始版本')
   assert.deepEqual(initial.parents, [])
   assert.ok(initial.refs.includes('HEAD -> main'))
   assert.deepEqual((await commitFiles(root, initial.oid)).files, [{ path: '棋盘 1.txt', status: 'A' }])
 
   await run('switch', '-c', 'change')
   await run('mv', '棋盘 1.txt', '棋盘 2.txt')
-  await run('commit', '-m', '重命名 <b>原文</b>')
+  const message = '重命名 <b>原文</b>\n\n  第一段，保留缩进\n第二行 🐾\n\n' + '详细记录'.repeat(1000) + '\n\n最后一行'
+  await run('commit', '-m', message)
   const rename = (await history(root)).commits[0]
   assert.equal(rename.subject, '重命名 <b>原文</b>')
+  assert.equal(rename.message, message)
   assert.deepEqual(rename.parents, [initial.oid])
   await run('switch', 'main')
   // The object exists but is not reachable from this branch yet.

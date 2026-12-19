@@ -53,6 +53,8 @@ Press `Ctrl+F` to filter by path. Right-click a file to copy its relative or abs
 
 **图形** (Graph) shows the latest 60 commits on the current branch. Select a commit, then a file, to review its historical diff. Merge commits are compared with their first parent. Drag the divider to resize the graph or double-click to reset it.
 
+Hover over a commit and move the pointer into the preview to scroll through the full message. Right-click the row and choose **复制提交 ID** (Copy commit ID) for the full hash or **复制提交信息** (Copy commit message) for the subject and multiline body. Both actions are also available at the bottom of the preview.
+
 - **Blue** marks the local branch and local-only commits. Here, `main` is two commits ahead of `origin/main`.
 - **Purple** marks the remote-tracking branch with a cloud icon. Purple dots show commits already on the upstream branch, based on the latest information stored locally.
 - The buttons on the right are **↓ 拉取** (Pull), **↑ 推送** (Push), and **刷新** (Refresh), in that order. Pull only fast-forwards. Push targets the configured upstream and never force-pushes. Refresh reads local history.

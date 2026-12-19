@@ -6,23 +6,26 @@ import {htmlFor} from '../plugin.mjs';
 
 // Run the shipped module with a mock host. No browser, network, or real Git
 // mutation is involved; exercise the button handlers and JSON-RPC payloads.
-async function mount(projectId){
+async function mount(projectId,commits=[]){
   const html=await htmlFor('ui://git-panel/changes.html');
   const created=[];
   const node=()=>{
     const classes=new Set();
     const el={
-      dataset:{},value:'',style:{removeProperty(){}},classes,
+      dataset:{},value:'',style:{removeProperty(){},setProperty(){}},classes,children:[],events:{},
       classList:{toggle(k,v){if(v)classes.add(k);else classes.delete(k)},add(k){classes.add(k)},remove(k){classes.delete(k)}},
-      setAttribute(k,v){this[k]=String(v)},addEventListener(){},append(){},replaceChildren(){},
-      focus(){},showModal(){this.open=true}
+      setAttribute(k,v){this[k]=String(v)},addEventListener(k,fn){this.events[k]=fn},
+      append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items},
+      querySelector(){return this.children[0]},contains(){return false},
+      getBoundingClientRect(){return {top:400,bottom:424,left:0}},
+      focus(){},select(){this.selected=true},showModal(){this.open=true}
     };
     created.push(el);
     return el;
   };
   const controls=Object.fromEntries([...html.matchAll(/ id="([^"]+)"/g)].map(([,id])=>[id,node()]));
   const document={body:{set textContent(msg){throw Error(msg)}},documentElement:node(),addEventListener(){},getElementById:id=>controls[id],
-    createElement:node,createElementNS:node,querySelector:()=>null,
+    createElement:node,createElementNS:node,createDocumentFragment:node,querySelector:()=>null,
     querySelectorAll:selector=>selector==='.file[data-path][data-scope]'?created.filter(el=>el.dataset.path):[]};
   const storage={lastRepo:'a',graph:'false',getItem:()=>null};
   const repos=['a','b'].map(id=>({id,root:'/'+id,name:'repo-'+id}));
@@ -35,16 +38,61 @@ async function mount(projectId){
     if(method==='tools/call'){
       const args=params.arguments;
       calls.push({tool:params.name,...args});
-      result={structuredContent:args.op==='list'?{repos,projectId}:args.op==='status'?state:{info:'完成'}};
+      result={structuredContent:args.op==='list'?{repos,projectId}:args.op==='status'?state:args.op==='history'?{commits}:{info:'完成'}};
     }
     queueMicrotask(()=>receive({source:parent,origin:'https://host.test',data:{id,result,jsonrpc:'2.0'}}));
   }};
   const window={parent,localStorage:storage,addEventListener(name,fn){if(name==='message')receive=fn}};
   const code=html.match(/<script type="module">([\s\S]+?)<\/script>/)[1];
-  await runInNewContext(code,{window,document,URLSearchParams,matchMedia:node,setTimeout(){},clearTimeout(){},setInterval(){}});
+  const timers=new Set(),copies=[];
+  const clipboard={async writeText(text){copies.push(text)}};
+  await runInNewContext(code,{window,document,URLSearchParams,matchMedia:node,innerWidth:350,innerHeight:540,
+    navigator:{clipboard},setTimeout(fn){timers.add(fn);return fn},clearTimeout(fn){timers.delete(fn)},setInterval(){}});
   await settle();
-  return {controls,calls,storage,state,created,html};
+  return {controls,calls,storage,state,created,html,copies,clipboard,runTimers(){
+    for(const fn of [...timers])if(timers.delete(fn))fn();
+  }};
 }
+
+test('commit preview and context menu copy the selected full ID and multiline log without opening files',async()=>{
+  const subject='完整说明',message=subject+'\n\n  保留缩进\n<b>原文</b>\n\n最后一行';
+  const commit={oid:'8'.repeat(40),parents:[],author:'Sam',time:1,decorations:[],subject,message};
+  const tip={...commit,oid:'a'.repeat(40),subject:'另一条记录',message:'另一条记录',parents:[commit.oid]};
+  const {controls,calls,created,copies,clipboard,runTimers}=await mount('b',[tip,commit]);
+  controls.graphToggle.onclick();
+  await settle();
+  const row=created.find(el=>el.dataset.oid===commit.oid);
+  Object.assign(row,{isConnected:true,offsetHeight:24});
+  row.events.pointerenter({clientX:120});
+  runTimers();
+  assert.equal(controls.commitPreview.hidden,false);
+  const [title,body]=controls.commitLog.children;
+  assert.equal(title.textContent+body,message);
+  row.events.pointerleave();
+  controls.commitPreview.onpointerenter();
+  runTimers();
+  assert.equal(controls.commitPreview.hidden,false);
+  const event={button:2,clientX:120,clientY:410,preventDefault(){this.prevented=true},stopPropagation(){this.stopped=true}};
+  row.events.pointerdown({...event,type:'pointerdown'});
+  const menu=controls.menu.children;
+  assert.equal(controls.commitPreview.hidden,true);
+  assert.deepEqual(menu.map(el=>el.textContent),['复制提交 ID','复制提交信息']);
+  const context={...event,type:'contextmenu'};
+  row.events.contextmenu(context);
+  assert.ok(context.prevented&&context.stopped);
+  assert.equal(controls.menu.children,menu);
+  menu[0].onclick();
+  row.events.contextmenu({...event,type:'contextmenu'});
+  controls.menu.children[1].onclick();
+  assert.deepEqual(copies,[commit.oid,message]);
+  assert.ok(!calls.some(c=>c.op==='files'||c.op==='mutate'));
+  clipboard.writeText=async()=>{throw Error('blocked')};
+  row.events.keydown({...event,type:'keydown',shiftKey:true,key:'F10'});
+  controls.menu.children[1].onclick();
+  await settle();
+  assert.ok(controls.copyDialog.open&&controls.copyText.selected);
+  assert.equal(controls.copyText.value,message);
+});
 
 test('graph header groups pull, push and refresh in order and folds them together',async()=>{
   const {html,controls}=await mount('b');

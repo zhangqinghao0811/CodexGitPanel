@@ -41,6 +41,8 @@ codex plugin add git-panel@git-panel-local
 | Stage or unstage | Click `+` under **更改** (Changes) or `−` under **暂存的更改** (Staged Changes). The buttons in each group header apply to the whole group. |
 | Commit | Enter a message, then click **提交** (Commit) or press `Ctrl+Enter`. Only staged changes are committed. Push separately. |
 | Browse history | Expand **图形** (Graph) at the bottom, select a commit, then click a file. This also works with a clean working tree. |
+| Read a full message | Hover over a commit and scroll inside the preview. Selecting a commit also displays its full message above the changed files. |
+| Copy commit details | Right-click a commit or press `Shift+F10` on a focused row. Choose **复制提交 ID** (Copy commit ID) for the full hash or **复制提交信息** (Copy commit message) for the subject and body. If you only see DevTools, use the two buttons at the bottom of the hover preview. |
 
 **Viewer permissions.** Codex may prompt separately for `.gitpanel` (panel launcher) and `.gitpaneldiff` (diff viewer). Choose **始终允许** (Always allow) to remember the viewer for that extension or **允许一次** (Allow once) for this request. These are the only extensions the plugin registers. The plugin renders diffs, and Codex may reuse a tab when you reopen the same diff.
 

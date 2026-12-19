@@ -66,7 +66,7 @@ const labels = { local: '本地分支', remote: '远端分支', tag: '标签' }
 
 function refBadge({ kind, name }) {
   const el = text('badge graph-' + kind, '')
-  el.title = labels[kind] + ' · ' + name
+  el.setAttribute('aria-label', labels[kind] + ' · ' + name)
   const symbol = svg('svg', { width: 13, height: 14, viewBox: '0 0 16 16', 'aria-hidden': true })
   symbol.append(svg('path', { d: icons[kind], stroke: 'currentColor', 'stroke-width': 1.5, fill: 'none' }))
   el.append(symbol, text('ref', name))
@@ -85,7 +85,7 @@ function refBadges(refs) {
   return el
 }
 
-export function renderGraph(container, { commits }, { onSelect }) {
+export function renderGraph(container, { commits }, { onSelect, onMenu, onPreview, onLeave }) {
   if (!commits.length) {
     container.replaceChildren(text('empty', '暂无提交'))
     return
@@ -107,12 +107,26 @@ export function renderGraph(container, { commits }, { onSelect }) {
       name: ref.replace(/^(HEAD -> |tag: )/, '')
     }))
     const details = refs.map(ref => labels[ref.kind] + ' · ' + ref.name)
-    button.title = [subject, commit.author + '  ·  ' + date, commit.oid.slice(0, 8), ...details].join('\n')
-    button.setAttribute('aria-label', button.title)
+    const byline = commit.author + '  ·  ' + date
+    button.setAttribute('aria-label', [subject, byline, commit.oid.slice(0, 8), ...details].join('\n'))
+    button.setAttribute('aria-haspopup', 'menu')
     button.append(track(layout.rows[i], layout, i === 0), text('subject', subject), text('author', commit.author))
     if (refs.length) button.append(refBadges(refs))
     button.addEventListener('click', () => onSelect(commit))
+    button.addEventListener('pointerenter', e => {
+      if (e.pointerType !== 'touch') onPreview(button, commit, byline, details, e.clientX)
+    })
+    button.addEventListener('pointerleave', onLeave)
+    function openMenu(e) {
+      e.preventDefault()
+      e.stopPropagation()
+      onMenu(button, commit, e)
+    }
+    // Some desktop hosts handle the native menu before forwarding contextmenu.
+    button.addEventListener('pointerdown', e => { if (e.button === 2) openMenu(e) })
+    button.addEventListener('contextmenu', openMenu)
     button.addEventListener('keydown', e => {
+      if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) return openMenu(e)
       const target = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: commits.length - 1 }[e.key]
       if (typeof target !== 'number') return
       e.preventDefault()

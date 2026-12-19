@@ -35,7 +35,7 @@ test('graph colors the shared node and outgoing line and keeps local and remote 
   assert.deepEqual(boundary.children[0].children.map(n => n.class), [
     'graph-ink-local', 'graph-ink-remote', 'graph-ink-remote'
   ])
-  assert.equal(boundary.children.at(-1).children[0].title, '远端分支 · Gitea/main')
+  assert.equal(boundary.children.at(-1).children[0]['aria-label'], '远端分支 · Gitea/main')
   boundary.events.click()
   assert.equal(selected, commits[1])
   commits[0].decorations = [alias, remote, local]

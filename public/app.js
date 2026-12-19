@@ -86,7 +86,10 @@ function confirmAction(title,content,action,danger=false){
   $('confirmDialog').showModal();
   return new Promise(resolve=>$('confirmDialog').onclose=()=>resolve($('confirmDialog').returnValue==='yes'));
 }
-function menuAt(x,y,items) {
+let menuOwner;
+function menuAt(x,y,items,owner) {
+  hideCommitPreview();
+  menuOwner=owner;
   const el=$('menu');el.replaceChildren();
   for(const item of items){
     if(!item){el.append(document.createElement('hr'));continue;}
@@ -100,8 +103,12 @@ function menuAt(x,y,items) {
   el.style.top=Math.max(1,Math.min(innerHeight-el.offsetHeight-3,y))+'px';
   el.querySelector('button')?.focus();
 }
-document.addEventListener('pointerdown',e=>{if(!$('menu').contains(e.target))$('menu').hidden=true});
-window.addEventListener('blur',()=>$('menu').hidden=true);
+document.addEventListener('pointerdown',e=>{
+  if(!$('menu').contains(e.target))$('menu').hidden=true;
+  if(!$('commitPreview').contains(e.target))hideCommitPreview();
+});
+$('menu').oncontextmenu=e=>e.preventDefault();
+window.addEventListener('blur',()=>{$('menu').hidden=true;hideCommitPreview()});
 $('menu').onkeydown=e=>{
   if(['ArrowUp','ArrowDown'].includes(e.key)){
     e.preventDefault();
@@ -110,8 +117,19 @@ $('menu').onkeydown=e=>{
   }
 };
 async function copy(text) {
-  try{await navigator.clipboard.writeText(text);notice('已复制到剪贴板');}catch{notice('无法复制，请检查剪贴板权限。',true);}
+  try{await navigator.clipboard.writeText(text);}
+  catch{
+    // Embedded viewers can deny the Clipboard API. Keep a manual selection
+    // available if the browser also blocks a user-initiated copy command.
+    const dialog=$('copyDialog'), field=$('copyText');
+    field.value=text;
+    dialog.showModal();field.focus();field.select();
+    try{if(!document.execCommand('copy'))return;}catch{return;}
+    dialog.close();
+  }
+  notice('已复制到剪贴板');
 }
+$('copyDialog').onclose=()=>$('copyText').value='';
 function renderPicker(){
   const query=$('query').value.trim().toLowerCase();
   $('prompt').hidden=true;
@@ -168,6 +186,7 @@ $('picker').addEventListener('click',e=>{
 });
 function selectRepo(item){
   if(busy)return;
+  hideCommitPreview();$('menu').hidden=true;
   version++;historyVersion++;
   closeDetail();
   folds.clear();
@@ -243,12 +262,67 @@ async function mutate(action,entry,guard){
     updateSync();await refresh(true);updateCommit();
   }
 }
+const preview=$('commitPreview');
+let previewTimer;
+function hideCommitPreview(){
+  clearTimeout(previewTimer);
+  preview.hidden=true;
+}
+function leaveCommit(){
+  clearTimeout(previewTimer);
+  if(!preview.hidden)previewTimer=setTimeout(hideCommitPreview,160);
+}
+function commitMessage(commit){
+  return commit.message??commit.subject??'';
+}
+function renderMessage(container,commit){
+  const message=commitMessage(commit)||'（无提交说明）';
+  const title=message.split('\n',1)[0];
+  container.replaceChildren(create('b','',title),message.slice(title.length));
+  container.scrollTop=0;
+}
+function previewCommit(row,commit,byline,refs,x){
+  hideCommitPreview();
+  if(!$('menu').hidden)return;
+  previewTimer=setTimeout(()=>{
+    if(!row.isConnected||!row.offsetHeight||!$('menu').hidden)return;
+    const {top,bottom}=row.getBoundingClientRect();
+    const above=top>=innerHeight-bottom;
+    renderMessage($('commitLog'),commit);
+    $('commitMeta').textContent=[byline,...refs].join('\n');
+    $('commitId').textContent=commit.oid.slice(0,8);
+    $('copyCommitId').onclick=()=>copy(commit.oid);
+    $('copyCommitMessage').onclick=()=>copy(commitMessage(commit));
+    preview.style.setProperty('--space',(above?top:innerHeight-bottom)-6+'px');
+    preview.hidden=false;
+    $('commitText').scrollTop=0;
+    preview.style.left=Math.max(6,Math.min(x-120,innerWidth-preview.offsetWidth-6))+'px';
+    preview.style.top=(above?top-preview.offsetHeight:bottom)+'px';
+  },360);
+}
+preview.onpointerenter=()=>clearTimeout(previewTimer);
+preview.onpointerleave=leaveCommit;
+$('graph').onscroll=hideCommitPreview;
+window.addEventListener('resize',hideCommitPreview);
+function commitMenu(row,commit,event){
+  if(event.type==='contextmenu'&&!$('menu').hidden&&menuOwner===row)return;
+  const {left,bottom}=row.getBoundingClientRect();
+  const keys=event.type==='keydown'||(!event.clientX&&!event.clientY);
+  menuAt(keys?left+18:event.clientX,keys?bottom:event.clientY,[
+    ['复制提交 ID',()=>copy(commit.oid)],
+    ['复制提交信息',()=>copy(commitMessage(commit))]
+  ],row);
+}
 async function loadHistory(){
   if(!repo||!graphOpen)return;
+  hideCommitPreview();
   const ticket=++historyVersion;
   try{
     const result=await api('history');
-    if(ticket===historyVersion)renderGraph($('graph'),result,{onSelect:showCommit});
+    if(ticket===historyVersion){
+      hideCommitPreview();
+      renderGraph($('graph'),result,{onSelect:showCommit,onMenu:commitMenu,onPreview:previewCommit,onLeave:leaveCommit});
+    }
   }catch(e){if(ticket===historyVersion)$('graph').replaceChildren(create('div','empty',e.message));}
 }
 async function refresh(force=false){
@@ -435,10 +509,11 @@ function renderFiles(){
   highlight();
 }
 async function showCommit(commit){
-  closeDiff();detail=commit;
+  hideCommitPreview();closeDiff();detail=commit;
   $('hash').textContent=commit.oid.slice(0,9);$('hash').title=commit.oid;
   const when=new Date(commit.time*1000).toLocaleString('zh-CN',{hour12:false});
-  $('detailInfo').replaceChildren(create('b','',commit.subject),create('small','',commit.author+' · '+when));
+  renderMessage($('detailInfo'),commit);
+  $('detailInfo').append(create('small','',commit.author+' · '+when));
   $('fileCount').textContent='…';
   $('files').replaceChildren(create('div','empty','正在加载…'));
   $('scm').hidden=true;$('details').hidden=false;
@@ -522,6 +597,7 @@ $('filter').oninput=renderGroups;
 $('filterClose').onclick=()=>{$('filterBox').hidden=true;$('filter').value='';renderGroups()};
 $('refresh').onclick=()=>refresh(true);
 function toggleGraph(){
+  hideCommitPreview();
   $('history').classList.toggle('folded',!graphOpen);
   $('graph').hidden=$('graphActions').hidden=!graphOpen;
   $('graphToggle').setAttribute('aria-expanded',String(graphOpen));
@@ -569,7 +645,8 @@ $('options').onclick=()=>{
 document.addEventListener('keydown',e=>{
   if(e.isComposing||document.querySelector('dialog[open]'))return;
   if(e.key==='Escape'){
-    if(!$('menu').hidden)$('menu').hidden=true;
+    if(!$('menu').hidden){$('menu').hidden=true;menuOwner?.focus({preventScroll:true});}
+    else if(!preview.hidden)hideCommitPreview();
     else if(selected)closeDiff();
     else if(detail)closeDetail();
     else if(!$('filterBox').hidden)$('filterClose').click();

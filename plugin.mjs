@@ -123,7 +123,7 @@ export function makePlugin(repos,dir=dataDir) {
   }
   return async function dispatch({method,params={}}) {
     switch(method){
-      case 'initialize':return {protocolVersion:params.protocolVersion||'2025-11-25',serverInfo:{name:'git-panel',title:'Git 源代码管理',version:'0.3.1'},capabilities:{tools:{},resources:{}}};
+      case 'initialize':return {protocolVersion:params.protocolVersion||'2025-11-25',serverInfo:{name:'git-panel',title:'Git 源代码管理',version:'0.3.2'},capabilities:{tools:{},resources:{}}};
       case 'ping':return {};
       case 'tools/list':return {tools};
       case 'resources/templates/list':return {resourceTemplates:[]};

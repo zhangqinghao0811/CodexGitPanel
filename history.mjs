@@ -21,17 +21,19 @@ export async function history(root) {
   const order = ['--max-count=60', '--topo-order']
   const [log, local] = await Promise.all([
     git(root, ['log', ...order, '--no-color', '--no-notes', '--no-show-signature', '--decorate=full',
-      '--encoding=UTF-8', '-z', '--format=%H%x00%P%x00%at%x00%an%x00%s%x00%D', head, '--']),
+      '--encoding=UTF-8', '-z', '--format=%H%x00%P%x00%at%x00%an%x00%s%x00%B%x00%D', head, '--']),
     git(root, ['rev-list', ...order, head, '--not', compare, '--'])
   ])
   const localOnly = new Set(local.toString().trim().split('\n'))
   const fields = log.toString().split('\0')
   const commits = []
-  for (let i = 0; i + 5 < fields.length; i += 6) {
-    const [oid, parents, time, author, subject, refs] = fields.slice(i, i + 6)
+  for (let i = 0; i + 6 < fields.length; i += 7) {
+    const [oid, parents, time, author, subject, rawMessage, refs] = fields.slice(i, i + 7)
+    // %s folds the first paragraph. Keep %B intact except for Git's final newline.
+    const message = rawMessage.replace(/\r?\n$/, '')
     const decorations = refs ? refs.split(', ').map(ref => decoration(ref, upstream)) : []
     commits.push({ oid, parents: parents ? parents.split(' ') : [], time: Number(time), author,
-      subject, shared: !localOnly.has(oid), decorations,
+      subject, message, shared: !localOnly.has(oid), decorations,
       refs: decorations.map(d => (d.kind === 'tag' ? 'tag: ' : d.head && d.name !== 'HEAD' ? 'HEAD -> ' : '') + d.name) })
   }
   return { commits }
